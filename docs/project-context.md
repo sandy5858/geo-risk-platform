@@ -48,18 +48,16 @@ This design supports:
 Example architecture:
 
 Scheduler CronJob
-    ↓
-weather-fetch-tasks topic
-    ↓
+  ↓
+geo_coordinate_stream topic
+  ↓
 Weather Worker replicas
-    ↓
-weather-data topic
+  ↓
+weather_observation_stream topic
    ↙         ↘
 Weather Storage   Risk Engine
-    ↓                 ↓
-Postgres           risk-events topic
-                        ↓
-                    Risk Storage
+  ↓                 ↓
+Postgres           (persists risk scores to Postgres/PostGIS)
 
 ---
 
@@ -83,50 +81,40 @@ Endpoints:
 ```json
 {
   "h3": "845b5d1ffffffff",
-  "lat": 12.97,
-  "lon": 77.59,
   "date": "2026-06-18"
 }
 ```
-- Produces `weather-fetch-tasks`
+- Produces `geo_coordinate_stream`
 
 ### weather-worker
 
-- Consumes `weather-fetch-tasks`
+- Consumes `geo_coordinate_stream`
 - Calls Open-Meteo or another weather API
 - Transforms API response into normalized weather events
-- Produces to `weather-data`
+- Produces to `weather_observation_stream`
 
 ### weather-storage
 
-- Consumes `weather-data`
+- Consumes `weather_observation_stream`
 - Writes weather observations to Postgres/PostGIS
 - Decouples ingestion from persistence
 
 ### risk-engine
 
-- Consumes `weather-data`
+- Consumes `weather_observation_stream`
 - Computes risk metrics for each issued weather observation
-- Produces risk summaries to `risk-events`
-
-### risk-storage
-
-- Consumes `risk-events`
-- Persists risk scores to Postgres
+- Persists computed risk scores directly to Postgres/PostGIS (e.g., `risk_daily` table)
 
 ---
 
 ## Kafka Topics
 
-- `weather-fetch-tasks`
+- `geo_coordinate_stream`
   - scheduler → workers
   - contains H3 cell + date fetch requests
-- `weather-data`
+- `weather_observation_stream`
   - workers → storage and risk engine
   - contains processed weather observations
-- `risk-events`
-  - risk engine → risk storage
-  - contains computed risk scores
 
 ---
 
@@ -213,7 +201,7 @@ Core features:
 ## Future Expansion
 
 This event-driven architecture makes it easy to add new consumers:
-- ML feature generation from `weather-data`
+- ML feature generation from `weather_observation_stream`
 - anomaly detection service
 - analytics/dashboard service
 - offline replay and backfill jobs
@@ -221,3 +209,8 @@ This event-driven architecture makes it easy to add new consumers:
 
 Because Kafka decouples production from consumption, new capabilities
 can be added without changing the ingestion pipeline.
+
+
+<!-- Remove -->
+sandy@sandys-MacBook-Air ui % \. "$HOME/.nvm/nvm.sh"            
+<!-- Remove -->
