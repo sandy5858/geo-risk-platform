@@ -56,6 +56,26 @@ export default function H3Layer({
                 const features = locs.map((loc) => createH3Feature(loc, resolution));
                 const uniqueFeatures = [...new Map(features.map(item => [item.properties?.id, item])).values()];
 
+                // Uncomment the following block to push H3 cells to the backend
+                // const cellIds = uniqueFeatures
+                //     .map((f) => f.properties?.id)
+                //     .filter((id): id is string => typeof id === "string");
+
+                // if (cellIds.length) {
+                //     const BACKEND_URL = "http://localhost:8080";
+                //     fetch(`${BACKEND_URL}/api/h3/load`, {
+                //         method: "POST",
+                //         headers: {
+                //             "Content-Type": "application/json",
+                //         },
+                //         body: JSON.stringify({ key: `h3:india:r${resolution}`, cells: cellIds }),
+                //     }).catch((error) => {
+                //         console.error("Error calling /api/h3/load:", error);
+                //     });
+                // }
+
+                // console.log("H3CellIndexArray:", cellIds);
+
                 const geojson: FeatureCollection<Geometry, GeoJsonProperties> = {
                     type: "FeatureCollection",
                     features: uniqueFeatures,

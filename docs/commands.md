@@ -250,7 +250,8 @@ kubectl exec --tty -i redis-client \
 Exit: exit
 
 # Connect to Redis cli
-redis-cli -h redis-master
+Inside client pod: redis-cli -h redis-master
+Outside: redis-cli -h 127.0.0.1 -p 6379
 
 Exit: exit
 
@@ -266,6 +267,14 @@ Output:
 # Kill process to remove port forwarding
 kill 96392
 
-# Install redis on mac
+# Install Redis on mac
 brew install redis
 
+# List all Redis keys
+KEYS * 
+
+# Count number of h3 cells
+SCARD h3:india:r3
+
+# View all h3 cells
+SMEMBERS h3:india:r3
