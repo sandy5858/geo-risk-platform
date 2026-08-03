@@ -131,7 +131,7 @@ kafka-topics.sh \
   --list
 
 # Create topic
-kafka-topics.sh \                                                                 
+kafka-topics.sh \
   --bootstrap-server kafka.default.svc.cluster.local:9092 \
   --create \
   --topic geo_coordinate_stream \
@@ -278,3 +278,54 @@ SCARD h3:india:r3
 
 # View all h3 cells
 SMEMBERS h3:india:r3
+
+# Check kubernetes services
+kubectl get svc
+
+Output:
+NAME                        TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)                      AGE
+kafka                       ClusterIP   10.96.3.239    <none>        9092/TCP                     12d
+kafka-broker-headless       ClusterIP   None           <none>        9094/TCP,9092/TCP            12d
+kafka-controller-headless   ClusterIP   None           <none>        9094/TCP,9092/TCP,9093/TCP   12d
+kubernetes                  ClusterIP   10.96.0.1      <none>        443/TCP                      13d
+redis-headless              ClusterIP   None           <none>        6379/TCP                     4d22h
+redis-master                ClusterIP   10.96.58.188   <none>        6379/TCP                     4d22h
+
+# Build scheduler docker image
+docker build -t geo-risk-platform/scheduler:latest ./scheduler
+
+# Load docker image to KIND cluster
+kind load docker-image geo-risk-platform/scheduler:latest \
+  --name weather-platform
+
+# Get inside KIND node and check images and exit
+1. docker exec -it weather-platform-worker bash
+2. crictl images
+3. exit
+
+# Deploy kubernetes cronjob
+kubectl apply -f infra/k8s/scheduler-cronjob.yaml
+
+# List kubernetes cronjobs
+kubectl get cronjobs
+
+# Create kubernetes job out of the cronjob to test
+kubectl create job \
+  --from=cronjob/geo-scheduler \
+  geo-scheduler-test
+
+# Check the job logs
+kubectl logs -f job/geo-scheduler-test
+
+Output:
+{"level":"WARN","timestamp":"2026-08-03T07:01:50.852Z","logger":"kafkajs","message":"KafkaJS v2.0.0 switched default partitioner. To retain the same partitioning behavior as in previous versions, create the producer with the option \"createPartitioner: Partitioners.LegacyPartitioner\". See the migration guide at https://kafka.js.org/docs/migration-guide-v2.0.0#producer-new-default-partitioner for details. Silence this warning by setting the environment variable \"KAFKAJS_NO_PARTITIONER_WARNING=1\""}
+Published 311 messages.
+
+# Delete kubernetes cronjob
+kubectl delete cronjob geo-scheduler
+
+# Deactivate kubernetes cronjob
+kubectl patch cronjob geo-scheduler -p '{"spec":{"suspend":true}}'
+
+# Re-activate kubernetes cronjob
+kubectl patch cronjob geo-scheduler -p '{"spec":{"suspend":false}}'

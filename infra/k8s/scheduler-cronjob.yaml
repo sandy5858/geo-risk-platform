@@ -1,0 +1,29 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: geo-scheduler
+spec:
+  schedule: "0 0 * * *"
+
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+
+          containers:
+            - name: scheduler
+
+              image: geo-risk-platform/scheduler:latest
+
+              imagePullPolicy: IfNotPresent
+
+              env:
+                - name: REDIS_URL
+                  value: redis://redis-master.default.svc.cluster.local:6379
+
+                - name: KAFKA_BROKERS
+                  value: kafka.default.svc.cluster.local:9092
