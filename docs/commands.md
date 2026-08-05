@@ -138,6 +138,13 @@ kafka-topics.sh \
   --partitions 3 \
   --replication-factor 2
 
+kafka-topics.sh \
+  --bootstrap-server kafka.default.svc.cluster.local:9092 \
+  --create \
+  --topic weather_observation_stream \
+  --partitions 3 \
+  --replication-factor 2
+
 # Describe topic details
 kafka-topics.sh \
   --bootstrap-server kafka.default.svc.cluster.local:9092 \
@@ -243,6 +250,9 @@ _________________________________________________________
 # Create Redis client
 kubectl run --namespace default redis-client --restart='Never'  --image registry-1.docker.io/bitnami/redis:latest --command -- sleep infinity
 
+# Delete failed pod
+kubectl delete pod redis-client -n default
+
 # Get inside Redis client pod
 kubectl exec --tty -i redis-client \
    --namespace default -- bash
@@ -294,8 +304,13 @@ redis-master                ClusterIP   10.96.58.188   <none>        6379/TCP   
 # Build scheduler docker image
 docker build -t geo-risk-platform/scheduler:latest ./scheduler
 
+docker build -t geo-risk-platform/weather-retrieval-service:latest ./weather-retrieval-service
+
 # Load docker image to KIND cluster
 kind load docker-image geo-risk-platform/scheduler:latest \
+  --name weather-platform
+
+kind load docker-image geo-risk-platform/weather-retrieval-service:latest \
   --name weather-platform
 
 # Get inside KIND node and check images and exit
@@ -305,6 +320,9 @@ kind load docker-image geo-risk-platform/scheduler:latest \
 
 # Deploy kubernetes cronjob
 kubectl apply -f infra/k8s/scheduler-cronjob.yaml
+
+# Deploy kubernetes deployment
+kubectl apply -f infra/k8s/weather-retrieval-service-deployment.yaml
 
 # List kubernetes cronjobs
 kubectl get cronjobs
@@ -324,8 +342,22 @@ Published 311 messages.
 # Delete kubernetes cronjob
 kubectl delete cronjob geo-scheduler
 
+# Delete kubernetes job
+kubectl delete job geo-scheduler-test
+
 # Deactivate kubernetes cronjob
 kubectl patch cronjob geo-scheduler -p '{"spec":{"suspend":true}}'
 
 # Re-activate kubernetes cronjob
 kubectl patch cronjob geo-scheduler -p '{"spec":{"suspend":false}}'
+
+# View consumer logs and confirm kafka balancing
+kubectl logs deployment/weather-retrieval-service --all-pods=true -f
+
+Output:
+[pod/weather-retrieval-service-75569cf845-zppvt/weather-retrieval-service] {"level":"WARN","timestamp":"2026-08-04T14:29:41.562Z","logger":"kafkajs","message":"KafkaJS v2.0.0 switched default partitioner. To retain the same partitioning behavior as in previous versions, create the producer with the option \"createPartitioner: Partitioners.LegacyPartitioner\". See the migration guide at https://kafka.js.org/docs/migration-guide-v2.0.0#producer-new-default-partitioner for details. Silence this warning by setting the environment variable \"KAFKAJS_NO_PARTITIONER_WARNING=1\""}
+[pod/weather-retrieval-service-75569cf845-zppvt/weather-retrieval-service] {"level":"INFO","timestamp":"2026-08-04T14:29:41.765Z","logger":"kafkajs","message":"[Consumer] Starting","groupId":"weather-retrieval-service"}
+[pod/weather-retrieval-service-75569cf845-zppvt/weather-retrieval-service] {"level":"INFO","timestamp":"2026-08-04T14:29:48.078Z","logger":"kafkajs","message":"[ConsumerGroup] Consumer has joined the group","groupId":"weather-retrieval-service","memberId":"weather-retrieval-service-12cb37b3-65a7-4859-8407-946094f15542","leaderId":"weather-retrieval-service-12cb37b3-65a7-4859-8407-946094f15542","isLeader":true,"memberAssignment":{"geo_coordinate_stream":[1,2]},"groupProtocol":"RoundRobinAssigner","duration":6312}
+[pod/weather-retrieval-service-75569cf845-q7jpv/weather-retrieval-service] {"level":"WARN","timestamp":"2026-08-04T14:29:41.562Z","logger":"kafkajs","message":"KafkaJS v2.0.0 switched default partitioner. To retain the same partitioning behavior as in previous versions, create the producer with the option \"createPartitioner: Partitioners.LegacyPartitioner\". See the migration guide at https://kafka.js.org/docs/migration-guide-v2.0.0#producer-new-default-partitioner for details. Silence this warning by setting the environment variable \"KAFKAJS_NO_PARTITIONER_WARNING=1\""}
+[pod/weather-retrieval-service-75569cf845-q7jpv/weather-retrieval-service] {"level":"INFO","timestamp":"2026-08-04T14:29:41.743Z","logger":"kafkajs","message":"[Consumer] Starting","groupId":"weather-retrieval-service"}
+[pod/weather-retrieval-service-75569cf845-q7jpv/weather-retrieval-service] {"level":"INFO","timestamp":"2026-08-04T14:29:48.078Z","logger":"kafkajs","message":"[ConsumerGroup] Consumer has joined the group","groupId":"weather-retrieval-service","memberId":"weather-retrieval-service-fafd856b-9f97-4637-92e9-4ce43feba5b0","leaderId":"weather-retrieval-service-12cb37b3-65a7-4859-8407-946094f15542","isLeader":false,"memberAssignment":{"geo_coordinate_stream":[0]},"groupProtocol":"RoundRobinAssigner","duration":6334}

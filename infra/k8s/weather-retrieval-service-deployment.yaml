@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: weather-retrieval-service
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: weather-retrieval-service
+
+  template:
+    metadata:
+      labels:
+        app: weather-retrieval-service
+
+    spec:
+      containers:
+        - name: weather-retrieval-service
+
+          image: geo-risk-platform/weather-retrieval-service:latest
+          imagePullPolicy: IfNotPresent
+
+          env:
+            - name: KAFKA_BROKERS
+              value: kafka.default.svc.cluster.local:9092
