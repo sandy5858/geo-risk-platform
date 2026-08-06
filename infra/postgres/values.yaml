@@ -1,0 +1,19 @@
+auth:
+  enablePostgresUser: true
+
+  username: weather_user
+  database: weather
+
+primary:
+  persistence:
+    enabled: true
+    size: 10Gi
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+
+  limits:
+    cpu: 500m
+    memory: 512Mi

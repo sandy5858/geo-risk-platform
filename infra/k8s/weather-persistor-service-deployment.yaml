@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: weather-persistor-service
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: weather-persistor-service
+
+  template:
+    metadata:
+      labels:
+        app: weather-persistor-service
+
+    spec:
+      containers:
+        - name: weather-persistor-service
+
+          image: geo-risk-platform/weather-persistor-service:latest
+          imagePullPolicy: IfNotPresent
+
+          env:
+            - name: KAFKA_BROKERS
+              value: kafka.default.svc.cluster.local:9092
+
+            - name: POSTGRES_HOST
+              value: postgres-postgresql
+
+            - name: POSTGRES_PORT
+              value: "5432"
+
+            - name: POSTGRES_DB
+              value: weather
+
+            - name: POSTGRES_USER
+              value: weather_user
+
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-postgresql
+                  key: password

@@ -1,6 +1,9 @@
 # Install packages
 brew install kind kubectl helm
-brew install kafka
+brew install kafka redis
+brew install postgresql@16
+echo 'export PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
 
 # Create KIND cluster 
 kind create cluster --config infra/kind/cluster.yaml
@@ -306,11 +309,16 @@ docker build -t geo-risk-platform/scheduler:latest ./scheduler
 
 docker build -t geo-risk-platform/weather-retrieval-service:latest ./weather-retrieval-service
 
+docker build -t geo-risk-platform/weather-persistor-service:latest ./weather-persistor-service
+
 # Load docker image to KIND cluster
 kind load docker-image geo-risk-platform/scheduler:latest \
   --name weather-platform
 
 kind load docker-image geo-risk-platform/weather-retrieval-service:latest \
+  --name weather-platform
+
+kind load docker-image geo-risk-platform/weather-persistor-service:latest \
   --name weather-platform
 
 # Get inside KIND node and check images and exit
@@ -323,6 +331,8 @@ kubectl apply -f infra/k8s/scheduler-cronjob.yaml
 
 # Deploy kubernetes deployment
 kubectl apply -f infra/k8s/weather-retrieval-service-deployment.yaml
+
+kubectl apply -f infra/k8s/weather-persistor-service-deployment.yaml
 
 # List kubernetes cronjobs
 kubectl get cronjobs
@@ -354,6 +364,8 @@ kubectl patch cronjob geo-scheduler -p '{"spec":{"suspend":false}}'
 # View consumer logs and confirm kafka balancing
 kubectl logs deployment/weather-retrieval-service --all-pods=true -f
 
+kubectl logs deployment/weather-persistor-service --all-pods=true -f
+
 Output:
 [pod/weather-retrieval-service-75569cf845-zppvt/weather-retrieval-service] {"level":"WARN","timestamp":"2026-08-04T14:29:41.562Z","logger":"kafkajs","message":"KafkaJS v2.0.0 switched default partitioner. To retain the same partitioning behavior as in previous versions, create the producer with the option \"createPartitioner: Partitioners.LegacyPartitioner\". See the migration guide at https://kafka.js.org/docs/migration-guide-v2.0.0#producer-new-default-partitioner for details. Silence this warning by setting the environment variable \"KAFKAJS_NO_PARTITIONER_WARNING=1\""}
 [pod/weather-retrieval-service-75569cf845-zppvt/weather-retrieval-service] {"level":"INFO","timestamp":"2026-08-04T14:29:41.765Z","logger":"kafkajs","message":"[Consumer] Starting","groupId":"weather-retrieval-service"}
@@ -361,3 +373,123 @@ Output:
 [pod/weather-retrieval-service-75569cf845-q7jpv/weather-retrieval-service] {"level":"WARN","timestamp":"2026-08-04T14:29:41.562Z","logger":"kafkajs","message":"KafkaJS v2.0.0 switched default partitioner. To retain the same partitioning behavior as in previous versions, create the producer with the option \"createPartitioner: Partitioners.LegacyPartitioner\". See the migration guide at https://kafka.js.org/docs/migration-guide-v2.0.0#producer-new-default-partitioner for details. Silence this warning by setting the environment variable \"KAFKAJS_NO_PARTITIONER_WARNING=1\""}
 [pod/weather-retrieval-service-75569cf845-q7jpv/weather-retrieval-service] {"level":"INFO","timestamp":"2026-08-04T14:29:41.743Z","logger":"kafkajs","message":"[Consumer] Starting","groupId":"weather-retrieval-service"}
 [pod/weather-retrieval-service-75569cf845-q7jpv/weather-retrieval-service] {"level":"INFO","timestamp":"2026-08-04T14:29:48.078Z","logger":"kafkajs","message":"[ConsumerGroup] Consumer has joined the group","groupId":"weather-retrieval-service","memberId":"weather-retrieval-service-fafd856b-9f97-4637-92e9-4ce43feba5b0","leaderId":"weather-retrieval-service-12cb37b3-65a7-4859-8407-946094f15542","isLeader":false,"memberAssignment":{"geo_coordinate_stream":[0]},"groupProtocol":"RoundRobinAssigner","duration":6334}
+
+# Install postgres helm chart
+helm install postgres bitnami/postgresql \
+  -f infra/postgres/values.yaml
+
+NAME: postgres
+LAST DEPLOYED: Thu Aug  6 19:35:10 2026
+NAMESPACE: default
+STATUS: deployed
+REVISION: 1
+DESCRIPTION: Install complete
+TEST SUITE: None
+NOTES:
+CHART NAME: postgresql
+CHART VERSION: 18.8.6
+APP VERSION: 18.4.0
+
+** Please be patient while the chart is being deployed **
+
+PostgreSQL can be accessed via port 5432 on the following DNS names from within your cluster:
+
+    postgres-postgresql.default.svc.cluster.local - Read/Write connection
+
+To get the password for "postgres" run:
+
+    export POSTGRES_ADMIN_PASSWORD=$(kubectl get secret --namespace default postgres-postgresql -o jsonpath="{.data.postgres-password}" | base64 -d)
+
+To get the password for "weather_user" run:
+
+    export POSTGRES_PASSWORD=$(kubectl get secret --namespace default postgres-postgresql -o jsonpath="{.data.password}" | base64 -d)
+
+To connect to your database run the following command:
+
+    kubectl run postgres-postgresql-client --rm --tty -i --restart='Never' --namespace default --image registry-1.docker.io/bitnami/postgresql:latest --env="PGPASSWORD=$POSTGRES_PASSWORD" \
+      --command -- psql --host postgres-postgresql -U weather_user -d weather -p 5432
+
+    > NOTE: If you access the container using bash, make sure that you execute "/opt/bitnami/scripts/postgresql/entrypoint.sh /bin/bash" in order to avoid the error "psql: local user with ID 1001 does not exist"
+
+To connect to your database from outside the cluster execute the following commands:
+
+    kubectl port-forward --namespace default svc/postgres-postgresql 5432:5432 &
+    PGPASSWORD="$POSTGRES_PASSWORD" psql --host 127.0.0.1 -U weather_user -d weather -p 5432
+WARNING: Rolling tag detected (bitnami/postgresql:latest), please note that it is strongly recommended to avoid using rolling tags in a production environment.
++info https://techdocs.broadcom.com/us/en/vmware-tanzu/bitnami-secure-images/bitnami-secure-images/services/bsi-doc/apps-tutorials-understand-rolling-tags-containers-index.html
+WARNING: Rolling tag detected (bitnami/postgres-exporter:latest), please note that it is strongly recommended to avoid using rolling tags in a production environment.
++info https://techdocs.broadcom.com/us/en/vmware-tanzu/bitnami-secure-images/bitnami-secure-images/services/bsi-doc/apps-tutorials-understand-rolling-tags-containers-index.html
+WARNING: Rolling tag detected (bitnami/os-shell:latest), please note that it is strongly recommended to avoid using rolling tags in a production environment.
++info https://techdocs.broadcom.com/us/en/vmware-tanzu/bitnami-secure-images/bitnami-secure-images/services/bsi-doc/apps-tutorials-understand-rolling-tags-containers-index.html
+
+WARNING: There are "resources" sections in the chart not set. Using "resourcesPreset" is not recommended for production. For production installations, please set the following values according to your workload needs:
+  - primary.resources
+  - readReplicas.resources
++info https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+
+# Port forwarding for postgres container
+kubectl port-forward --namespace default svc/postgres-postgresql 5432:5432
+
+# Connect to postgres from outside
+export POSTGRES_PASSWORD=$(kubectl get secret --namespace default postgres-postgresql -o jsonpath="{.data.password}" | base64 -d)
+
+PGPASSWORD="$POSTGRES_PASSWORD" psql --host 127.0.0.1 -U weather_user -d weather -p 5432
+
+# Get postgres generated password (Not recommended to hardcode)
+kubectl get secret postgres-postgresql \
+  -o jsonpath="{.data.password}" | base64 --decode
+echo
+
+# Create postgres table
+CREATE TABLE weather_daily (
+    h3_cell VARCHAR(16) NOT NULL,
+    observation_date DATE NOT NULL,
+
+    latitude DOUBLE PRECISION NOT NULL,
+    longitude DOUBLE PRECISION NOT NULL,
+
+    temperature_2m_mean DOUBLE PRECISION NOT NULL,
+    relative_humidity_2m_mean DOUBLE PRECISION NOT NULL,
+    pressure_msl_mean DOUBLE PRECISION NOT NULL,
+    wind_speed_10m_max DOUBLE PRECISION NOT NULL,
+    precipitation_sum DOUBLE PRECISION NOT NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (h3_cell, observation_date)
+);
+
+# Check created table
+\dt
+
+Output:
+               List of relations
+ Schema |     Name      | Type  |    Owner     
+--------+---------------+-------+--------------
+ public | weather_daily | table | weather_user
+(1 row)
+
+\d weather_daily
+
+Output:
+                                  Table "public.weather_daily"
+          Column           |           Type           | Collation | Nullable |      Default      
+---------------------------+--------------------------+-----------+----------+-------------------
+ h3_cell                   | character varying(16)    |           | not null | 
+ observation_date          | date                     |           | not null | 
+ latitude                  | double precision         |           | not null | 
+ longitude                 | double precision         |           | not null | 
+ temperature_2m_mean       | double precision         |           | not null | 
+ relative_humidity_2m_mean | double precision         |           | not null | 
+ pressure_msl_mean         | double precision         |           | not null | 
+ wind_speed_10m_max        | double precision         |           | not null | 
+ precipitation_sum         | double precision         |           | not null | 
+ created_at                | timestamp with time zone |           | not null | CURRENT_TIMESTAMP
+ updated_at                | timestamp with time zone |           | not null | CURRENT_TIMESTAMP
+Indexes:
+    "weather_daily_pkey" PRIMARY KEY, btree (h3_cell, observation_date)
+
+# Run query
+SELECT * FROM weather_daily LIMIT 5;
+SELECT COUNT(*) FROM weather_daily;
