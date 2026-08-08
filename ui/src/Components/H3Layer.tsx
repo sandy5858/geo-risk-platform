@@ -11,6 +11,7 @@ import {
     H3_OUTLINE_LAYER_ID,
     H3_SOURCE_ID,
 } from "../Common/Constants";
+import { type WeatherCellData, type WeatherParameterKey } from "../utils/h3Utilities";
 
 interface Location {
     latitude: number;
@@ -28,6 +29,8 @@ interface H3LayerProps {
     fillOpacity?: number;
     outlineColor?: string;
     outlineWidth?: number;
+    weatherData?: WeatherCellData[];
+    selectedParameter?: WeatherParameterKey;
 }
 
 export default function H3Layer({
@@ -40,6 +43,8 @@ export default function H3Layer({
     fillOpacity = H3_FILL_OPACITY,
     outlineColor = H3_OUTLINE_COLOR,
     outlineWidth = H3_OUTLINE_WIDTH,
+    weatherData = [],
+    selectedParameter = "temperature_2m_mean",
 }: H3LayerProps) {
     useEffect(() => {
         const addH3Layer = () => {
@@ -53,7 +58,7 @@ export default function H3Layer({
                     return;
                 }
 
-                const features = locs.map((loc) => createH3Feature(loc, resolution));
+                const features = locs.map((loc) => createH3Feature(loc, resolution, weatherData, selectedParameter));
                 const uniqueFeatures = [...new Map(features.map(item => [item.properties?.id, item])).values()];
 
                 // Uncomment the following block to push H3 cells to the backend
@@ -108,7 +113,11 @@ export default function H3Layer({
                                 ["get", "fillColor"],
                                 fillColor,
                             ],
-                            "fill-opacity": fillOpacity,
+                            "fill-opacity": [
+                                "coalesce",
+                                ["get", "fillOpacity"],
+                                fillOpacity,
+                            ],
                         },
                     });
                 } else {
@@ -118,7 +127,11 @@ export default function H3Layer({
                         ["get", "fillColor"],
                         fillColor,
                     ]);
-                    map.setPaintProperty(H3_FILL_LAYER_ID, "fill-opacity", fillOpacity);
+                    map.setPaintProperty(H3_FILL_LAYER_ID, "fill-opacity", [
+                        "coalesce",
+                        ["get", "fillOpacity"],
+                        fillOpacity,
+                    ]);
                 }
 
                 // Add outline layer
@@ -160,7 +173,7 @@ export default function H3Layer({
                 map.removeSource(H3_SOURCE_ID);
             }
         };
-    }, [map, latitude, longitude, locations, resolution, fillColor, fillOpacity, outlineColor, outlineWidth]);
+    }, [map, latitude, longitude, locations, resolution, fillColor, fillOpacity, outlineColor, outlineWidth, weatherData, selectedParameter]);
 
     return null;
 }
