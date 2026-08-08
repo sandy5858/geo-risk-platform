@@ -49,7 +49,7 @@ export default function H3Layer({
     useEffect(() => {
         const addH3Layer = () => {
             try {
-                console.log("Adding H3 layer(s)");
+                console.log("Adding/updating H3 layer(s)");
 
                 const locs: Location[] = locations && locations.length ? locations : latitude && longitude ? [{ latitude, longitude }] : [] as Location[];
 
@@ -59,49 +59,23 @@ export default function H3Layer({
                 }
 
                 const features = locs.map((loc) => createH3Feature(loc, resolution, weatherData, selectedParameter));
-                const uniqueFeatures = [...new Map(features.map(item => [item.properties?.id, item])).values()];
-
-                // Uncomment the following block to push H3 cells to the backend
-                // const cellIds = uniqueFeatures
-                //     .map((f) => f.properties?.id)
-                //     .filter((id): id is string => typeof id === "string");
-
-                // if (cellIds.length) {
-                //     const BACKEND_URL = "http://localhost:8080";
-                //     fetch(`${BACKEND_URL}/api/h3/load`, {
-                //         method: "POST",
-                //         headers: {
-                //             "Content-Type": "application/json",
-                //         },
-                //         body: JSON.stringify({ key: `h3:india:r${resolution}`, cells: cellIds }),
-                //     }).catch((error) => {
-                //         console.error("Error calling /api/h3/load:", error);
-                //     });
-                // }
-
-                // console.log("H3CellIndexArray:", cellIds);
+                const uniqueFeatures = [...new Map(features.map((item) => [item.properties?.id, item])).values()];
 
                 const geojson: FeatureCollection<Geometry, GeoJsonProperties> = {
                     type: "FeatureCollection",
                     features: uniqueFeatures,
                 };
 
-                // Replace existing source if present
-                if (map.getSource(H3_SOURCE_ID)) {
-                    try {
-                        // Mapbox's getSource returns a Source, which may not have a `setData` in TS typing here, so remove/re-add for simplicity
-                        map.removeSource(H3_SOURCE_ID);
-                    } catch (e) {
-                        console.warn(`Failed to remove existing ${H3_SOURCE_ID} source, continuing to add new one`, e);
-                    }
+                const existingSource = map.getSource(H3_SOURCE_ID);
+                if (existingSource && "setData" in existingSource) {
+                    (existingSource as mapboxgl.GeoJSONSource).setData(geojson);
+                } else {
+                    map.addSource(H3_SOURCE_ID, {
+                        type: "geojson",
+                        data: geojson,
+                    });
                 }
 
-                map.addSource(H3_SOURCE_ID, {
-                    type: "geojson",
-                    data: geojson,
-                });
-
-                // Add fill layer
                 if (!map.getLayer(H3_FILL_LAYER_ID)) {
                     map.addLayer({
                         id: H3_FILL_LAYER_ID,
@@ -118,10 +92,11 @@ export default function H3Layer({
                                 ["get", "fillOpacity"],
                                 fillOpacity,
                             ],
+                            "fill-color-transition": { duration: 500 },
+                            "fill-opacity-transition": { duration: 500 },
                         },
                     });
                 } else {
-                    // update paint if exists
                     map.setPaintProperty(H3_FILL_LAYER_ID, "fill-color", [
                         "coalesce",
                         ["get", "fillColor"],
@@ -134,7 +109,6 @@ export default function H3Layer({
                     ]);
                 }
 
-                // Add outline layer
                 if (!map.getLayer(H3_OUTLINE_LAYER_ID)) {
                     map.addLayer({
                         id: H3_OUTLINE_LAYER_ID,
@@ -143,6 +117,8 @@ export default function H3Layer({
                         paint: {
                             "line-color": outlineColor,
                             "line-width": outlineWidth,
+                            "line-color-transition": { duration: 500 },
+                            "line-width-transition": { duration: 500 },
                         },
                     });
                 } else {
@@ -152,16 +128,16 @@ export default function H3Layer({
 
                 console.log("H3 layers added/updated successfully");
             } catch (error) {
-                console.error("Error adding H3 layer(s):", error);
+                console.error("Error adding/updating H3 layer(s):", error);
                 setTimeout(addH3Layer, 500);
             }
         };
 
         console.log("H3Layer effect running, map loaded:", map.isStyleLoaded());
-
-        // Try adding regardless; addH3Layer retries if style isn't ready
         addH3Layer();
+    }, [map, latitude, longitude, locations, resolution, fillColor, fillOpacity, outlineColor, outlineWidth, weatherData, selectedParameter]);
 
+    useEffect(() => {
         return () => {
             if (map.getLayer(H3_OUTLINE_LAYER_ID)) {
                 map.removeLayer(H3_OUTLINE_LAYER_ID);
@@ -173,7 +149,7 @@ export default function H3Layer({
                 map.removeSource(H3_SOURCE_ID);
             }
         };
-    }, [map, latitude, longitude, locations, resolution, fillColor, fillOpacity, outlineColor, outlineWidth, weatherData, selectedParameter]);
+    }, [map]);
 
     return null;
 }
