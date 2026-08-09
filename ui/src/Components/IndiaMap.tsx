@@ -50,7 +50,11 @@ export default function IndiaMap() {
     const [map, setMap] = useState<mapboxgl.Map | null>(null);
     const [currentResolution, setCurrentResolution] = useState<number>(3);
     const [selectedParameter, setSelectedParameter] = useState<WeatherParameterKey>("temperature_2m_mean");
-    const [selectedDate, setSelectedDate] = useState<string>(() => formatDate(new Date()));
+    const [selectedDate, setSelectedDate] = useState<string>(() => {
+        const previousDate = new Date();
+        previousDate.setDate(previousDate.getDate() - 1);
+        return formatDate(previousDate);
+    });
     const [h3LocationsByResolution, setH3LocationsByResolution] = useState<Record<number, Location[]>>({
         3: [],
         4: [],

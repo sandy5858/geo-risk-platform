@@ -129,8 +129,82 @@ export function getWeatherFillOpacity(
     return Number((0.2 + Math.max(0, Math.min(1, ratio)) * 0.75).toFixed(2));
 }
 
+function buildLocationsFromCells(cells: Iterable<string>): Location[] {
+    return Array.from(cells).map((cellIndex) => {
+        const [latitude, longitude] = cellToLatLng(cellIndex);
+        return { latitude, longitude };
+    });
+}
+
+async function getH3CellLocationsFromBackend(resolution: number): Promise<Location[] | null> {
+    try {
+        const response = await fetch(`/api/h3/by-key/h3:india:r${resolution-1}`);
+
+        if (!response.ok) {
+            throw new Error(`Backend request failed with status ${response.status}`);
+        }
+
+        const payload = (await response.json()) as { cells?: string[] };
+        const cells = Array.isArray(payload.cells)
+            ? payload.cells.filter((cell): cell is string => typeof cell === "string" && cell.length > 0)
+            : [];
+
+        if (cells.length === 0) {
+            return null;
+        }
+
+        return buildLocationsFromCells(cells);
+    } catch (error) {
+        console.warn(`Falling back to GeoJSON generation for resolution ${resolution}:`, error);
+        return null;
+    }
+}
+
+async function getH3CellLocationsFromGeojson(resolution: number): Promise<Location[]> {
+    const response = await fetch("/india.geojson");
+    const geojson = (await response.json()) as FeatureCollection<
+        Polygon | MultiPolygon
+    >;
+
+    if (!geojson.features || geojson.features.length === 0) {
+        throw new Error("GeoJSON has no features");
+    }
+
+    const allH3Cells = new Set<string>();
+
+    for (const feature of geojson.features) {
+        if (!feature.geometry) continue;
+
+        const coords = feature.geometry.coordinates;
+
+        try {
+            if (feature.geometry.type === "Polygon") {
+                const cells = polygonToCells(coords as number[][][], resolution, true);
+                cells.forEach((cell) => allH3Cells.add(cell));
+            } else if (feature.geometry.type === "MultiPolygon") {
+                const polygons = coords as number[][][][];
+                for (const polygon of polygons) {
+                    const cells = polygonToCells(polygon, resolution, true);
+                    cells.forEach((cell) => allH3Cells.add(cell));
+                }
+            }
+        } catch (featureError) {
+            console.warn(
+                `Warning: Could not process feature, continuing:`,
+                featureError
+            );
+        }
+    }
+
+    if (allH3Cells.size === 0) {
+        throw new Error("No H3 cells generated from any features");
+    }
+
+    return buildLocationsFromCells(allH3Cells);
+}
+
 /**
- * Fetch and dissolve India GeoJSON, then get all H3 cells covering India with their centers
+ * Fetch H3 cells from the backend by resolution first, then fall back to the local GeoJSON-based generation
  * @param resolution H3 resolution level (0-15, where higher numbers are more granular)
  * @returns Array of locations representing H3 cell centers covering India
  */
@@ -138,60 +212,20 @@ export async function getIndiaH3CellLocations(
     resolution: number
 ): Promise<Location[]> {
     try {
-        // Fetch the India GeoJSON
-        const response = await fetch("/india.geojson");
-        const geojson = (await response.json()) as FeatureCollection<
-            Polygon | MultiPolygon
-        >;
+        const backendLocations = await getH3CellLocationsFromBackend(resolution);
 
-        if (!geojson.features || geojson.features.length === 0) {
-            throw new Error("GeoJSON has no features");
+        if (backendLocations && backendLocations.length > 0) {
+            console.log(
+                `Loaded ${backendLocations.length} H3 cell centers at resolution ${resolution} from backend`
+            );
+            return backendLocations;
         }
 
-        // Collect all H3 cells from all features
-        const allH3Cells = new Set<string>();
-
-        for (const feature of geojson.features) {
-            if (!feature.geometry) continue;
-
-            const coords = feature.geometry.coordinates;
-
-            try {
-                if (feature.geometry.type === "Polygon") {
-                    // Polygon coordinates are [ring, hole, hole, ...]
-                    const cells = polygonToCells(coords as number[][][], resolution, true);
-                    cells.forEach((cell) => allH3Cells.add(cell));
-                } else if (feature.geometry.type === "MultiPolygon") {
-                    // MultiPolygon coordinates are [[ring, hole, ...], [ring, hole, ...], ...]
-                    const polygons = coords as number[][][][];
-                    for (const polygon of polygons) {
-                        const cells = polygonToCells(polygon, resolution, true);
-                        cells.forEach((cell) => allH3Cells.add(cell));
-                    }
-                }
-            } catch (featureError) {
-                console.warn(
-                    `Warning: Could not process feature, continuing:`,
-                    featureError
-                );
-            }
-        }
-
-        if (allH3Cells.size === 0) {
-            throw new Error("No H3 cells generated from any features");
-        }
-
-        // Convert H3 cell indices to locations (cell centers)
-        const locations = Array.from(allH3Cells).map((cellIndex) => {
-            const [latitude, longitude] = cellToLatLng(cellIndex);
-            return { latitude, longitude };
-        });
-
+        const fallbackLocations = await getH3CellLocationsFromGeojson(resolution);
         console.log(
-            `Generated ${locations.length} H3 cell centers at resolution ${resolution} for India`
+            `Generated ${fallbackLocations.length} H3 cell centers at resolution ${resolution} for India via GeoJSON fallback`
         );
-
-        return locations;
+        return fallbackLocations;
     } catch (error) {
         console.error("Error getting India H3 cell locations:", error);
         throw error;
