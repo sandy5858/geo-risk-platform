@@ -4,6 +4,7 @@ brew install kafka redis
 brew install postgresql@16
 echo 'export PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH"' >> ~/.zshrc
 source ~/.zshrc
+brew install cloudflared
 
 # Create KIND cluster 
 kind create cluster --config infra/kind/cluster.yaml
@@ -304,12 +305,14 @@ kubernetes                  ClusterIP   10.96.0.1      <none>        443/TCP    
 redis-headless              ClusterIP   None           <none>        6379/TCP                     4d22h
 redis-master                ClusterIP   10.96.58.188   <none>        6379/TCP                     4d22h
 
-# Build scheduler docker image
+# Build docker image for services
 docker build -t geo-risk-platform/scheduler:latest ./scheduler
 
 docker build -t geo-risk-platform/weather-retrieval-service:latest ./weather-retrieval-service
 
 docker build -t geo-risk-platform/weather-persistor-service:latest ./weather-persistor-service
+
+docker build -t geo-risk-platform/backend:latest ./backend
 
 # Load docker image to KIND cluster
 kind load docker-image geo-risk-platform/scheduler:latest \
@@ -319,6 +322,9 @@ kind load docker-image geo-risk-platform/weather-retrieval-service:latest \
   --name weather-platform
 
 kind load docker-image geo-risk-platform/weather-persistor-service:latest \
+  --name weather-platform
+
+kind load docker-image geo-risk-platform/backend:latest \
   --name weather-platform
 
 # Get inside KIND node and check images and exit
@@ -334,6 +340,11 @@ kubectl apply -f infra/k8s/weather-retrieval-service-deployment.yaml
 
 kubectl apply -f infra/k8s/weather-persistor-service-deployment.yaml
 
+kubectl apply -f infra/k8s/backend-deployment.yaml
+
+# Deploy kubernetes service
+kubectl apply -f infra/k8s/backend-service.yaml
+
 # List kubernetes cronjobs
 kubectl get cronjobs
 
@@ -348,6 +359,9 @@ kubectl logs -f job/geo-scheduler-test
 Output:
 {"level":"WARN","timestamp":"2026-08-03T07:01:50.852Z","logger":"kafkajs","message":"KafkaJS v2.0.0 switched default partitioner. To retain the same partitioning behavior as in previous versions, create the producer with the option \"createPartitioner: Partitioners.LegacyPartitioner\". See the migration guide at https://kafka.js.org/docs/migration-guide-v2.0.0#producer-new-default-partitioner for details. Silence this warning by setting the environment variable \"KAFKAJS_NO_PARTITIONER_WARNING=1\""}
 Published 311 messages.
+
+# Check backend logs
+kubectl logs -l app=backend -f
 
 # Delete kubernetes cronjob
 kubectl delete cronjob geo-scheduler
@@ -493,3 +507,6 @@ Indexes:
 # Run query
 SELECT * FROM weather_daily LIMIT 5;
 SELECT COUNT(*) FROM weather_daily;
+
+# Create tunnel
+cloudflared tunnel --url http://localhost:4173
