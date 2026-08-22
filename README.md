@@ -1,8 +1,8 @@
-# HexRisk
+# GeoGridAnalytics
 
 ## Overview
 
-HexRisk is a geospatial weather and risk platform for India built around H3 hex-cell indexing and event-driven ingestion.
+GeoGridAnalytics is a geospatial weather and risk platform for India built around H3 hex-cell indexing and event-driven ingestion.
 
 The current implementation focuses on:
 - ingesting historical weather data from Open-Meteo,
